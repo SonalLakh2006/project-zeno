@@ -2,7 +2,7 @@
 
 **Global Education, AI Guidance, Adaptive Learning, Assessments, Opportunity Intelligence & Professional Networking Ecosystem**
 
-*Founders: Omkar & Sonal*
+*Founders: Omkar Girmal Hattali & Sonal Santosh Lakhotiya*
 
 > **Project Status:** Local hackathon-ready implementation (Phase 3.2). Tested locally on Windows with SQLite, automated pytest suites (`49` tests), TypeScript checks, Vite production builds, and loopback RESP2 Redis protocol tests. External production infrastructure (PostgreSQL 16, live Redis 7 container, SMTP provider, HTTPS/TLS reverse proxy, and live browser E2E suite) is prepared but **not yet verified in a deployed production environment**.
 
