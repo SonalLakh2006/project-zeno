@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { apiRequest, streamMentorMessage } from "../../api/client";
+import { apiRequest, authFetch, streamMentorMessage } from "../../api/client";
 
 function renderFormattedText(text: string) {
   const parts = text.split(/(```[\s\S]*?```)/g);
@@ -221,10 +221,8 @@ export function MentorPage() {
       return [...trimmed, { id: tempAssistantId, role: "assistant", content: "" }];
     });
     try {
-      const token = localStorage.getItem("zeno_access_token");
-      const res = await fetch(`/api/v1/mentor/conversations/${activeId}/regenerate`, {
+      const res = await authFetch(`/mentor/conversations/${activeId}/regenerate`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));

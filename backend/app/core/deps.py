@@ -5,7 +5,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.rate_limiter import revocation_store
 from app.core.security import decode_access_token
 from app.models.core_models import ParentStudentLink, User
 from app.models.ecosystem_models import Classroom, ClassroomEnrollment
@@ -13,17 +15,44 @@ from app.models.ecosystem_models import Classroom, ClassroomEnrollment
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def extract_access_token(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = None,
+) -> tuple[str | None, str | None]:
+    """Extract access token from Authorization header (preferred) or HttpOnly cookie."""
+    if credentials and credentials.credentials:
+        return credentials.credentials, "bearer"
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        tok = auth_header[7:].strip()
+        if tok:
+            return tok, "bearer"
+    cookie_tok = request.cookies.get(get_settings().cookie_access_name)
+    if cookie_tok:
+        return cookie_tok, "cookie"
+    return None, None
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if not credentials or not credentials.credentials:
+    token, source = extract_access_token(request, credentials)
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    payload = decode_access_token(credentials.credentials)
+    request.state.auth_source = source
+    payload = decode_access_token(token)
+    if revocation_store.is_revoked(payload.get("jti"), payload["sub"], int(payload.get("iat", 0))):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user = db.get(User, payload["sub"])
     if not user or not user.is_active or user.deleted_at is not None:
         raise HTTPException(

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Compass, Moon, Shield, Sparkles, Sun, Users } from "lucide-react";
 import { apiRequest } from "../../api/client";
 import { useAuth } from "../../contexts/AuthContext";
@@ -18,6 +18,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,9 +28,10 @@ export function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, mfaRequired ? mfaCode : undefined);
       navigate(routeAfterAuth(user.role, user.onboarding_completed));
     } catch (err: any) {
+      if (err.mfaRequired) setMfaRequired(true);
       setError(err.message || "Unable to sign in.");
     } finally {
       setBusy(false);
@@ -90,9 +93,18 @@ export function LoginPage() {
               <input className="zeno-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@institution.edu" />
             </div>
             <div>
-              <label className="zeno-label">Password</label>
+              <div className="flex items-center justify-between">
+                <label className="zeno-label">Password</label>
+                <Link to="/forgot-password" className="text-xs font-medium text-zeno-accent hover:underline">Forgot password?</Link>
+              </div>
               <input className="zeno-input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
             </div>
+            {mfaRequired && (
+              <div>
+                <label className="zeno-label">Authenticator or Recovery Code</label>
+                <input className="zeno-input font-mono tracking-widest" required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="123456 or ABCD-EF12" autoComplete="one-time-code" />
+              </div>
+            )}
             <button type="submit" disabled={busy} className="zeno-btn-primary w-full">
               {busy ? "Signing in…" : "Sign in"} <ArrowRight className="h-4 w-4" />
             </button>
@@ -101,6 +113,128 @@ export function LoginPage() {
             New to ZENO? <Link to="/register" className="font-semibold text-zeno-accent hover:underline">Create an account</Link>
           </p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const res = await apiRequest("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      setMessage(res.message || "If an account matches that email, reset instructions have been sent.");
+    } catch (err: any) {
+      setError(err.message || "Unable to process request.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-zeno-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md zeno-card p-7 sm:p-8 space-y-5">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Reset your password</h1>
+          <p className="mt-1 text-sm text-zeno-muted">Enter your registered email address to receive a single-use password reset link.</p>
+        </div>
+        {error && <div className="rounded-xl border border-zeno-rose/30 bg-zeno-rose/10 px-4 py-3 text-sm text-zeno-rose">{error}</div>}
+        {message && <div className="rounded-xl border border-zeno-emerald/30 bg-zeno-emerald/10 px-4 py-3 text-sm text-zeno-emerald">{message}</div>}
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="zeno-label">Email address</label>
+            <input className="zeno-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@institution.edu" />
+          </div>
+          <button type="submit" disabled={busy} className="zeno-btn-primary w-full">
+            {busy ? "Sending…" : "Send reset link"}
+          </button>
+        </form>
+        <p className="text-center text-sm text-zeno-muted">
+          <Link to="/login" className="font-semibold text-zeno-accent hover:underline">Back to sign in</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const token = params.get("token") || "";
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    if (!token) {
+      setError("Reset token is missing from the link.");
+      return;
+    }
+    if (password !== confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiRequest("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token, new_password: password }),
+      });
+      setMessage(res.message || "Your password has been updated.");
+      timerRef.current = window.setTimeout(() => navigate("/login"), 1200);
+    } catch (err: any) {
+      setError(err.message || "Unable to reset password.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-zeno-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md zeno-card p-7 sm:p-8 space-y-5">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Choose a new password</h1>
+          <p className="mt-1 text-sm text-zeno-muted">All existing sessions will be signed out after your password changes.</p>
+        </div>
+        {error && <div className="rounded-xl border border-zeno-rose/30 bg-zeno-rose/10 px-4 py-3 text-sm text-zeno-rose">{error}</div>}
+        {message && <div className="rounded-xl border border-zeno-emerald/30 bg-zeno-emerald/10 px-4 py-3 text-sm text-zeno-emerald">{message}</div>}
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="zeno-label">New password (min 8 chars)</label>
+            <input className="zeno-input" type="password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+          </div>
+          <div>
+            <label className="zeno-label">Confirm new password</label>
+            <input className="zeno-input" type="password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" />
+          </div>
+          <button type="submit" disabled={busy} className="zeno-btn-primary w-full">
+            {busy ? "Updating…" : "Update password"}
+          </button>
+        </form>
+        <p className="text-center text-sm text-zeno-muted">
+          <Link to="/login" className="font-semibold text-zeno-accent hover:underline">Back to sign in</Link>
+        </p>
       </div>
     </div>
   );

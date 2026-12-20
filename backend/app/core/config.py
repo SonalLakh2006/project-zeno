@@ -91,9 +91,56 @@ class Settings:
         self.rate_limit_ai_per_min: int = int(
             os.getenv("ZENO_RATE_LIMIT_AI_PER_MIN", "20")
         )
+        self.rate_limit_reset_per_min: int = int(
+            os.getenv("ZENO_RATE_LIMIT_RESET_PER_MIN", "10")
+        )
         self.allow_admin_self_register: bool = (
             os.getenv("ZENO_ALLOW_ADMIN_SELF_REGISTER", "false").lower() == "true"
         )
+
+        # Cookie & CSRF settings (HttpOnly cookies + double-submit CSRF token)
+        self.cookie_access_name: str = "zeno_access_token"
+        self.cookie_refresh_name: str = "zeno_refresh_token"
+        self.cookie_csrf_name: str = "zeno_csrf_token"
+        self.csrf_header_name: str = "X-CSRF-Token"
+        raw_secure = os.getenv("ZENO_COOKIE_SECURE", "").strip().lower()
+        if raw_secure in {"true", "1", "yes"}:
+            self.cookie_secure: bool = True
+        elif raw_secure in {"false", "0", "no"}:
+            self.cookie_secure = False
+        else:
+            self.cookie_secure = self.env == "production"
+        samesite = os.getenv("ZENO_COOKIE_SAMESITE", "lax").strip().lower()
+        self.cookie_samesite: str = samesite if samesite in {"lax", "strict", "none"} else "lax"
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            raise RuntimeError(
+                "Invalid cookie configuration: ZENO_COOKIE_SAMESITE=none requires ZENO_COOKIE_SECURE=true."
+            )
+        if self.env == "production" and len(self.jwt_secret) < 32:
+            raise RuntimeError("ZENO_JWT_SECRET must be at least 32 characters in production.")
+        self.cookie_domain: str = os.getenv("ZENO_COOKIE_DOMAIN", "").strip()
+
+        # Distributed rate limiting (Redis optional with explicit fallback reporting)
+        self.redis_url: str = os.getenv("ZENO_REDIS_URL", os.getenv("REDIS_URL", "")).strip()
+        backend_mode = os.getenv("ZENO_RATE_LIMIT_BACKEND", "auto").strip().lower()
+        self.rate_limit_backend: str = backend_mode if backend_mode in {"auto", "redis", "memory"} else "auto"
+        self.rate_limit_strict_redis: bool = (
+            os.getenv("ZENO_RATE_LIMIT_STRICT_REDIS", "false").lower() == "true"
+        )
+
+        # Password reset & SMTP email delivery (strictly env-driven; never hardcoded)
+        self.password_reset_expire_minutes: int = int(
+            os.getenv("ZENO_PASSWORD_RESET_EXPIRE_MINUTES", "30")
+        )
+        self.frontend_base_url: str = os.getenv(
+            "ZENO_FRONTEND_URL", "http://localhost:5173"
+        ).rstrip("/")
+        self.smtp_host: str = os.getenv("ZENO_SMTP_HOST", "").strip()
+        self.smtp_port: int = int(os.getenv("ZENO_SMTP_PORT", "587"))
+        self.smtp_username: str = os.getenv("ZENO_SMTP_USERNAME", "").strip()
+        self.smtp_password: str = os.getenv("ZENO_SMTP_PASSWORD", "").strip()
+        self.smtp_from: str = os.getenv("ZENO_SMTP_FROM", "").strip()
+        self.smtp_use_tls: bool = os.getenv("ZENO_SMTP_USE_TLS", "true").lower() == "true"
 
 
 @lru_cache

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from app.core.audit import log_audit
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.deps import bearer_scheme, get_current_user, require_role
-from app.core.security import decode_access_token, rate_limiter
+from app.core.deps import bearer_scheme, extract_access_token, get_current_user, require_role
+from app.core.security import decode_access_token, rate_limiter, revocation_store
 from fastapi.security import HTTPAuthorizationCredentials
 from app.models.career_models import Roadmap
 from app.models.core_models import (
@@ -22,6 +22,7 @@ from app.models.core_models import (
     Institution,
     Notification,
     ParentStudentLink,
+    RefreshToken,
     StudentProfile,
     User,
 )
@@ -58,6 +59,7 @@ privacy_router = APIRouter(prefix="/privacy", tags=["privacy"])
 # --- NEWS & OPPORTUNITIES ---
 @intel_router.get("/news")
 def get_news(
+    request: Request,
     category: str = "",
     q: str = "",
     bookmarked_only: bool = False,
@@ -65,9 +67,10 @@ def get_news(
     db: Session = Depends(get_db),
 ):
     current_user_id: str | None = None
-    if credentials and credentials.credentials:
+    token, _source = extract_access_token(request, credentials)
+    if token:
         try:
-            current_user_id = decode_access_token(credentials.credentials)["sub"]
+            current_user_id = decode_access_token(token)["sub"]
         except Exception:
             current_user_id = None
 
@@ -792,9 +795,45 @@ def admin_users(user: User = Depends(require_role("admin")), db: Session = Depen
     if user.institution_id:
         u_q = u_q.filter_by(institution_id=user.institution_id)
     return [
-        {"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role, "is_minor": u.is_minor, "is_active": u.is_active}
+        {"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role, "is_minor": u.is_minor, "is_active": u.is_active, "mfa_enabled": bool(u.mfa_enabled)}
         for u in u_q.all()
     ]
+
+
+@admin_router.post("/users/{target_user_id}/revoke-sessions")
+def admin_revoke_user_sessions(
+    target_user_id: str,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    """Immediately revoke all refresh tokens and active access JWTs for a user (tenant-scoped)."""
+    target = db.get(User, target_user_id)
+    if not target or target.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if user.institution_id and target.institution_id != user.institution_id:
+        raise HTTPException(status_code=403, detail="Cannot revoke sessions outside your institution.")
+    now = datetime.now(timezone.utc)
+    rows = (
+        db.query(RefreshToken)
+        .filter(RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None))
+        .all()
+    )
+    for row in rows:
+        row.revoked_at = now
+        row.revoked_reason = "admin_revoked"
+    db.commit()
+    revocation_store.revoke_user_before(target.id, get_settings().access_token_expire_minutes * 60)
+    log_audit(
+        db,
+        actor_id=user.id,
+        actor_role=user.role,
+        institution_id=user.institution_id,
+        action="admin.revoke_sessions",
+        target_type="user",
+        target_id=target.id,
+        details={"revoked_refresh_tokens": len(rows)},
+    )
+    return {"status": "revoked", "user_id": target.id, "revoked_refresh_tokens": len(rows)}
 
 
 # --- PARENT (CONSENT-GATED READ ONLY) ---

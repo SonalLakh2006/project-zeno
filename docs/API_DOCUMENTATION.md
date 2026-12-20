@@ -2,18 +2,32 @@
 
 Base URL: `/api/v1` · Interactive OpenAPI docs available at `/docs` when backend is running.
 
-All authenticated endpoints require `Authorization: Bearer <access_token>`.
+All authenticated endpoints accept **either** HttpOnly `zeno_access_token` cookies (with `X-CSRF-Token` double-submit header on unsafe methods) **or** `Authorization: Bearer <access_token>`.
 
 ## Health & System
-- `GET /health` — Service health, database connectivity, LLM provider configuration status (never leaks keys)
+- `GET /health` — Service health, `backend_available`, `database_connected`, `redis` (`configured`, `connected`, `status`), LLM provider status, and `rate_limiting` metadata (never leaks URLs, passwords, or API keys)
 
-## Authentication & Onboarding (`/auth`)
-- `POST /auth/register` — Register `student`, `teacher`, `admin`, or `parent` account
-- `POST /auth/login` — Authenticate and receive access + rotating refresh tokens
-- `POST /auth/refresh` — Rotate refresh token for fresh access token
-- `POST /auth/logout` — Revoke refresh token
-- `GET /auth/me` — Current user summary + profile completion status
-- `PUT /auth/onboarding/student` — Progressive student onboarding profile update
+## Authentication, Recovery & Optional MFA (`/auth`)
+- `GET /auth/csrf` — Bootstrap/refresh double-submit `zeno_csrf_token` cookie
+- `POST /auth/register` — Register `student`, `teacher`, or `parent` (`admin` blocked unless `ZENO_ALLOW_ADMIN_SELF_REGISTER=true`) · Rate-limited
+- `POST /auth/login` — Authenticate (`scrypt` + optional `mfa_code` / recovery code). Sets HttpOnly cookies; `X-Zeno-Client: web` omits raw JWTs from body · Rate-limited
+- `POST /auth/refresh` — Rotate refresh token (single-flight coalescing + atomic DB update + family reuse detection) · Rate-limited
+- `POST /auth/logout` — Revoke current access JWT `jti` immediately + revoke refresh family + clear matching cookies
+- `POST /auth/logout-all` — Revoke all refresh tokens + immediate user-wide access JWT revocation
+- `POST /auth/forgot-password` — Enumeration-safe generic `200`, hashed CSPRNG expiring token, background SMTP dispatch · Rate-limited
+- `POST /auth/reset-password` — Single-use reset token verification, password update, full session revocation · Rate-limited
+- `GET /auth/mfa/status` — Optional TOTP MFA status & remaining recovery code count
+- `POST /auth/mfa/setup` — Password-reauth required; returns Base32 secret & `otpauth://` URI
+- `POST /auth/mfa/enable` — Verifies live 6-digit TOTP; activates MFA & returns 8 single-use recovery codes once
+- `POST /auth/mfa/disable` — Password + TOTP/recovery code required to disable
+- `POST /auth/mfa/recovery-codes/regenerate` — Password + TOTP required to rotate recovery codes
+- `GET /auth/me` — Current user summary + `mfa_enabled` + profile completion status
+- `PUT /auth/onboarding/student` / `PUT /auth/onboarding/teacher` — Progressive role-specific onboarding
+
+## Admin Controls (`/admin`)
+- `GET /admin/overview` — Tenant-scoped institution user counts & audit logs (`admin` only)
+- `GET /admin/users` — Tenant-scoped user directory including `mfa_enabled` (`admin` only)
+- `POST /admin/users/{target_user_id}/revoke-sessions` — Tenant-scoped immediate revocation of all refresh tokens & active access JWTs (`admin` only)
 
 ## Education Domains & Career Intelligence (`/careers`)
 - `GET /careers/domains` — Modular education domains and systems

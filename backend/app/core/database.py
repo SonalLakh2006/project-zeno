@@ -62,6 +62,15 @@ def ensure_schema_migrations(target_engine=None) -> None:
             ("zeno_id", "VARCHAR(60)"),
             ("username", "VARCHAR(60)"),
             ("city", "VARCHAR(80) DEFAULT ''"),
+            ("mfa_enabled", bool_false),
+            ("mfa_secret", "VARCHAR(128)"),
+            ("mfa_pending_secret", "VARCHAR(128)"),
+            ("mfa_last_step", "INTEGER"),
+            ("mfa_recovery_hashes", json_default),
+        ],
+        "refresh_tokens": [
+            ("family_id", "VARCHAR(36)"),
+            ("revoked_reason", "VARCHAR(40)"),
         ],
         "conversations": [
             ("attached_document_ids", json_default),
@@ -144,4 +153,6 @@ def ensure_schema_migrations(target_engine=None) -> None:
             # SQLite cannot add UNIQUE constraint inline via ALTER TABLE; add unique indexes safely
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_zeno_id ON users (zeno_id)"))
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"))
+        if "refresh_tokens" in table_names:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_refresh_tokens_family_id ON refresh_tokens (family_id)"))
     _ = (obj_default, bool_true)

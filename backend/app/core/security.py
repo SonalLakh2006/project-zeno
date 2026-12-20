@@ -7,12 +7,12 @@ import json
 import secrets
 import time
 import uuid
-from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Response, status
 
 from app.core.config import get_settings
+from app.core.rate_limiter import rate_limiter, revocation_store  # noqa: F401 — re-exported for compatibility
 
 settings = get_settings()
 
@@ -125,30 +125,96 @@ def generate_refresh_token() -> tuple[str, str, datetime]:
     return raw, digest, expires
 
 
+def generate_reset_token(expire_minutes: int | None = None) -> tuple[str, str, datetime]:
+    raw = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    ttl = expire_minutes if expire_minutes is not None else settings.password_reset_expire_minutes
+    expires = datetime.now(timezone.utc) + timedelta(minutes=max(5, ttl))
+    return raw, digest, expires
+
+
+def generate_csrf_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _cookie_common_kwargs() -> dict:
+    s = get_settings()
+    kwargs: dict = {
+        "secure": s.cookie_secure,
+        "samesite": s.cookie_samesite,
+    }
+    if s.cookie_domain:
+        kwargs["domain"] = s.cookie_domain
+    return kwargs
+
+
+def set_csrf_cookie(response: Response, csrf_token: str) -> None:
+    s = get_settings()
+    response.set_cookie(
+        key=s.cookie_csrf_name,
+        value=csrf_token,
+        httponly=False,  # Readable by SPA JS for double-submit X-CSRF-Token header
+        path="/",
+        max_age=s.refresh_token_expire_days * 86400,
+        **_cookie_common_kwargs(),
+    )
+
+
+def set_auth_cookies(
+    response: Response,
+    access_token: str,
+    refresh_token: str,
+    csrf_token: str | None = None,
+) -> str:
+    s = get_settings()
+    common = _cookie_common_kwargs()
+    response.set_cookie(
+        key=s.cookie_access_name,
+        value=access_token,
+        httponly=True,
+        path="/api",
+        max_age=s.access_token_expire_minutes * 60,
+        **common,
+    )
+    response.set_cookie(
+        key=s.cookie_refresh_name,
+        value=refresh_token,
+        httponly=True,
+        path="/api/v1/auth",
+        max_age=s.refresh_token_expire_days * 86400,
+        **common,
+    )
+    csrf = csrf_token or generate_csrf_token()
+    set_csrf_cookie(response, csrf)
+    return csrf
+
+
+def clear_auth_cookies(response: Response) -> None:
+    s = get_settings()
+    common = _cookie_common_kwargs()
+    response.delete_cookie(
+        key=s.cookie_access_name,
+        path="/api",
+        httponly=True,
+        **common,
+    )
+    response.delete_cookie(
+        key=s.cookie_refresh_name,
+        path="/api/v1/auth",
+        httponly=True,
+        **common,
+    )
+    response.delete_cookie(
+        key=s.cookie_csrf_name,
+        path="/",
+        httponly=False,
+        **common,
+    )
+
+
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def new_uuid() -> str:
     return str(uuid.uuid4())
-
-
-# --- Sliding-window in-process rate limiter (Redis recommended in prod) ---
-class SlidingWindowLimiter:
-    def __init__(self) -> None:
-        self._buckets: dict[str, deque[float]] = defaultdict(deque)
-
-    def check(self, key: str, limit: int, window_seconds: int = 60) -> None:
-        now = time.monotonic()
-        bucket = self._buckets[key]
-        while bucket and now - bucket[0] > window_seconds:
-            bucket.popleft()
-        if len(bucket) >= limit:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many requests. Please wait a moment and try again.",
-            )
-        bucket.append(now)
-
-
-rate_limiter = SlidingWindowLimiter()

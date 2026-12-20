@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiRequest, clearTokens, getAccessToken, getRefreshToken, setTokens } from "../api/client";
+import { apiRequest, clearLegacyTokens } from "../api/client";
 
 export interface ZenoUser {
   id: string;
+  zeno_id?: string;
   email: string;
   full_name: string;
   role: "student" | "teacher" | "admin" | "parent";
@@ -12,13 +13,14 @@ export interface ZenoUser {
   age: number | null;
   is_minor: boolean;
   onboarding_completed: boolean;
+  mfa_enabled?: boolean;
   profile?: Record<string, any>;
 }
 
 interface AuthCtx {
   user: ZenoUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<ZenoUser>;
+  login: (email: string, password: string, mfaCode?: string) => Promise<ZenoUser>;
   register: (payload: Record<string, any>) => Promise<ZenoUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -31,16 +33,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    if (!getAccessToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+    clearLegacyTokens();
     try {
       const me = await apiRequest<ZenoUser>("/auth/me");
       setUser(me);
     } catch {
-      clearTokens();
       setUser(null);
     } finally {
       setLoading(false);
@@ -51,36 +48,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, mfaCode?: string) => {
+    clearLegacyTokens();
     const res = await apiRequest("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...(mfaCode ? { mfa_code: mfaCode } : {}) }),
     });
-    setTokens(res.access_token, res.refresh_token);
     setUser(res.user);
     return res.user;
   };
 
   const register = async (payload: Record<string, any>) => {
+    clearLegacyTokens();
     const res = await apiRequest("/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     });
-    setTokens(res.access_token, res.refresh_token);
     setUser(res.user);
     return res.user;
   };
 
   const logout = async () => {
-    const rt = getRefreshToken();
-    if (rt) {
-      try {
-        await apiRequest("/auth/logout", { method: "POST", body: JSON.stringify({ refresh_token: rt }) });
-      } catch {
-        /* ignore */
-      }
+    try {
+      await apiRequest("/auth/logout", { method: "POST", body: JSON.stringify({}) });
+    } catch {
+      /* ignore network/session errors during sign-out */
     }
-    clearTokens();
+    clearLegacyTokens();
     setUser(null);
   };
 

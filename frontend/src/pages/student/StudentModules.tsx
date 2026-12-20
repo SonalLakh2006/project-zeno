@@ -1133,16 +1133,63 @@ export function NetworkPage() {
 
 /* ================= SETTINGS & PRIVACY ================= */
 export function SettingsPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [consents, setConsents] = useState<any[]>([]);
   const [exportMsg, setExportMsg] = useState("");
+  const [mfaStatus, setMfaStatus] = useState<{ mfa_enabled: boolean; setup_pending: boolean; recovery_codes_remaining: number } | null>(null);
+  const [mfaPwd, setMfaPwd] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaSecret, setMfaSecret] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [mfaMsg, setMfaMsg] = useState("");
+  const [mfaErr, setMfaErr] = useState("");
 
-  const load = async () => setConsents(await apiRequest("/privacy/consents"));
+  const load = async () => {
+    const [c, m] = await Promise.all([
+      apiRequest("/privacy/consents"),
+      apiRequest("/auth/mfa/status").catch(() => null),
+    ]);
+    setConsents(c);
+    if (m) setMfaStatus(m);
+  };
   useEffect(() => { load(); }, []);
 
   const toggleConsent = async (type: string, granted: boolean) => {
     await apiRequest("/privacy/consents", { method: "POST", body: JSON.stringify({ consent_type: type, granted }) });
     load();
+  };
+
+  const startMfaSetup = async () => {
+    setMfaErr(""); setMfaMsg("");
+    try {
+      const res = await apiRequest("/auth/mfa/setup", { method: "POST", body: JSON.stringify({ password: mfaPwd }) });
+      setMfaSecret({ secret: res.secret, otpauth_uri: res.otpauth_uri });
+      setMfaPwd("");
+      load();
+    } catch (err: any) { setMfaErr(err.message || "Could not start MFA setup."); }
+  };
+
+  const enableMfa = async () => {
+    setMfaErr(""); setMfaMsg("");
+    try {
+      const res = await apiRequest("/auth/mfa/enable", { method: "POST", body: JSON.stringify({ code: mfaCode }) });
+      setRecoveryCodes(res.recovery_codes || []);
+      setMfaSecret(null); setMfaCode("");
+      setMfaMsg("Two-factor authentication enabled. Save your recovery codes below.");
+      await refreshUser();
+      load();
+    } catch (err: any) { setMfaErr(err.message || "Invalid verification code."); }
+  };
+
+  const disableMfa = async () => {
+    setMfaErr(""); setMfaMsg("");
+    try {
+      await apiRequest("/auth/mfa/disable", { method: "POST", body: JSON.stringify({ password: mfaPwd, code: mfaCode }) });
+      setMfaPwd(""); setMfaCode(""); setRecoveryCodes([]);
+      setMfaMsg("Two-factor authentication disabled.");
+      await refreshUser();
+      load();
+    } catch (err: any) { setMfaErr(err.message || "Could not disable MFA."); }
   };
 
   const exportData = async () => {
@@ -1174,6 +1221,53 @@ export function SettingsPage() {
         <h2 className="font-bold text-sm flex items-center gap-2"><Shield className="h-4 w-4 text-zeno-teal" /> Account Identity</h2>
         <div className="text-sm">{user?.full_name} · <span className="text-zeno-muted">{user?.email}</span></div>
         <div className="text-xs text-zeno-muted capitalize">Role: {user?.role} · Country: {user?.country} {user?.is_minor ? "· Minor safeguards active" : ""}</div>
+      </div>
+
+      <div className="zeno-card p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold text-sm">Two-Factor Authentication (Optional TOTP)</h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${mfaStatus?.mfa_enabled ? "bg-zeno-emerald/15 text-zeno-emerald" : "bg-zeno-elevated text-zeno-muted"}`}>
+            {mfaStatus?.mfa_enabled ? "Enabled" : "Not enabled"}
+          </span>
+        </div>
+        {mfaErr && <div className="rounded-lg bg-zeno-rose/10 px-3 py-2 text-xs text-zeno-rose">{mfaErr}</div>}
+        {mfaMsg && <div className="rounded-lg bg-zeno-emerald/10 px-3 py-2 text-xs text-zeno-emerald">{mfaMsg}</div>}
+        {!mfaStatus?.mfa_enabled ? (
+          <div className="space-y-3 text-xs">
+            {!mfaSecret ? (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input className="zeno-input flex-1" type="password" placeholder="Confirm current password" value={mfaPwd} onChange={(e) => setMfaPwd(e.target.value)} />
+                <button onClick={startMfaSetup} disabled={!mfaPwd} className="zeno-btn-primary py-2 text-xs">Start MFA setup</button>
+              </div>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-zeno-border bg-zeno-elevated p-3">
+                <div className="font-semibold">Add this secret key to your authenticator app (RFC 6238):</div>
+                <div className="font-mono break-all select-all rounded bg-zeno-surface px-2.5 py-1.5 border border-zeno-border">{mfaSecret.secret}</div>
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <input className="zeno-input flex-1 font-mono tracking-widest" placeholder="Enter 6-digit code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
+                  <button onClick={enableMfa} className="zeno-btn-primary py-2 text-xs">Verify &amp; enable</button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2 text-xs">
+            <div className="text-zeno-muted">Recovery codes remaining: <strong className="text-zeno-ink">{mfaStatus.recovery_codes_remaining}</strong></div>
+            <div className="grid sm:grid-cols-3 gap-2">
+              <input className="zeno-input" type="password" placeholder="Current password" value={mfaPwd} onChange={(e) => setMfaPwd(e.target.value)} />
+              <input className="zeno-input font-mono" placeholder="6-digit or recovery code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
+              <button onClick={disableMfa} className="rounded-xl border border-zeno-rose/40 px-3 py-2 font-semibold text-zeno-rose hover:bg-zeno-rose/10">Disable MFA</button>
+            </div>
+          </div>
+        )}
+        {recoveryCodes.length > 0 && (
+          <div className="rounded-xl border border-zeno-amber/40 bg-zeno-amber/10 p-3 space-y-1.5 text-xs">
+            <div className="font-bold">Single-use recovery codes (save now — shown once):</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono">
+              {recoveryCodes.map((c) => <span key={c} className="rounded bg-zeno-surface px-2 py-1 text-center border border-zeno-border">{c}</span>)}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="zeno-card p-6 space-y-3">

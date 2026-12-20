@@ -2,26 +2,52 @@ services:
   db:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: zeno
-      POSTGRES_PASSWORD: change-me-in-production
-      POSTGRES_DB: zeno
+      POSTGRES_USER: ${POSTGRES_USER:-zeno}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+      POSTGRES_DB: ${POSTGRES_DB:-zeno}
     volumes:
       - zeno_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zeno"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zeno}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - zeno_internal
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --save 60 1 --requirepass "$$REDIS_PASSWORD"
+        else
+          exec redis-server --appendonly yes --save 60 1
+        fi
+    volumes:
+      - zeno_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - zeno_internal
 
   backend:
     build: ./backend
     env_file: ./backend/.env
     environment:
-      ZENO_DATABASE_URL: postgresql+psycopg://zeno:change-me-in-production@db:5432/zeno
+      ZENO_DATABASE_URL: ${ZENO_DATABASE_URL:-postgresql+psycopg://zeno:change-me-in-production@db:5432/zeno}
+      ZENO_REDIS_URL: ${ZENO_REDIS_URL:-redis://redis:6379/0}
+      ZENO_RATE_LIMIT_BACKEND: redis
+      ZENO_RATE_LIMIT_STRICT_REDIS: "true"
       ZENO_ENV: production
     ports:
       - "8000:8000"
@@ -29,9 +55,12 @@ services:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - zeno_uploads:/app/storage
+    networks:
+      - zeno_internal
+      - zeno_public
 
   frontend:
     build: ./frontend
@@ -39,7 +68,17 @@ services:
       - "80:80"
     depends_on:
       - backend
+    networks:
+      - zeno_public
+
+networks:
+  zeno_internal:
+    driver: bridge
+    internal: true
+  zeno_public:
+    driver: bridge
 
 volumes:
   zeno_pgdata:
+  zeno_redis_data:
   zeno_uploads:

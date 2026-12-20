@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/Layout/AppShell";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { LoginPage, RegisterPage, StudentOnboardingPage } from "./pages/auth/AuthPages";
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, StudentOnboardingPage } from "./pages/auth/AuthPages";
 import { AdminDashboardPage, ParentDashboardPage, TeacherClassroomsPage, TeacherDashboardPage } from "./pages/roles/RolePortals";
 import { CbtExamPlayer } from "./pages/exams/CbtExamPlayer";
 import { ExamCentrePage } from "./pages/exams/ExamCentrePage";
@@ -34,6 +34,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
               path="/onboarding"
               element={

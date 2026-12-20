@@ -37,6 +37,9 @@ from app.services.news_service import _parse_feed_xml
 
 @pytest.fixture(autouse=True)
 def _reset_rate_limiter():
+    os.environ["ZENO_ALLOW_ADMIN_SELF_REGISTER"] = "false"
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     rate_limiter._buckets.clear()
     yield
     rate_limiter._buckets.clear()

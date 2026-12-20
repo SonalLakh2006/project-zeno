@@ -1,0 +1,7 @@
+# Innovation & Differentiation
+
+1. **Radical Honesty Guarantee (Zero Fake AI/Data):** Unlike demo prototypes that return scripted AI answers or invented scholarships, ZENO returns honest `503`/unavailable notices when providers or feeds are offline, cites official portal links with verification timestamps, and explicitly flags browser proctoring as telemetry-only.
+2. **True Non-Engineering Parity:** First-class support for Teacher Education (NTT, D.El.Ed, B.Ed, M.Ed, ITEP), Medical, Law, Commerce, Arts, Defence, Vocational, and International tracks — verified by automated regression tests asserting zero engineering leakage into B.Ed/D.El.Ed roadmaps.
+3. **Server-Authoritative CBT + Closed-Loop Remediation:** Refreshing or logging out cannot reset exam timers; topic weaknesses immediately update recommendations and daily learning plans.
+4. **Zero-Bloat Security Engineering:** Production-grade controls implemented cleanly with Python stdlib — `scrypt` password hashing, pure-stdlib RFC 6238 TOTP MFA with replay prevention, single-use hashed recovery codes, zero-dependency RESP2 Redis client (rate limiting + immediate JTI access-token revocation), single-flight refresh concurrency coalescing, and consistent CSP headers even on early `403` CSRF rejections.
+5. **Seamless Local-to-Cloud Architecture:** Runs zero-config locally on Windows with SQLite WAL + explicit in-memory fallback, while shipping Docker Compose definitions for PostgreSQL 16 (`pgvector`), internal-network Redis 7, Nginx CSP proxy, and TLS-ready production cookies.
