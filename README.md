@@ -120,10 +120,16 @@ See [docs/TESTING.md](docs/TESTING.md) for exact verified results and tests not 
 - [docs/TESTING.md](docs/TESTING.md) — Test suites, results & verification gaps
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Implemented vs. planned capabilities
 
+### Hackathon Submission Package (`hackathon_submission/`)
+
+- [PROJECT_SUMMARY.md](hackathon_submission/PROJECT_SUMMARY.md) · [PROBLEM_STATEMENT.md](hackathon_submission/PROBLEM_STATEMENT.md) · [SOLUTION.md](hackathon_submission/SOLUTION.md) · [INNOVATION.md](hackathon_submission/INNOVATION.md)
+- [TECHNOLOGY_STACK.md](hackathon_submission/TECHNOLOGY_STACK.md) · [FEATURE_MATRIX.md](hackathon_submission/FEATURE_MATRIX.md) · [DEMONSTRATION_GUIDE.md](hackathon_submission/DEMONSTRATION_GUIDE.md) · [EVALUATOR_GUIDE.md](hackathon_submission/EVALUATOR_GUIDE.md)
+- [KNOWN_LIMITATIONS.md](hackathon_submission/KNOWN_LIMITATIONS.md) · [FUTURE_SCOPE.md](hackathon_submission/FUTURE_SCOPE.md)
+
 ## 10. Contributors, Known Limitations & License
 
 - **Founders & Core Contributors:** Omkar & Sonal *(add additional contributor names/links here as the team grows).*
 - **External infra unverified locally:** Live Docker Compose (`redis:7-alpine`, `pgvector/pgvector:pg16`), real SMTP delivery, and HTTPS/TLS termination require a staging/production host.
 - **Browser proctoring disclaimer:** Fullscreen/tab-switch telemetry cannot prevent external devices or OS-level tools.
 - **Frontend dependency advisory:** `npm audit --omit=dev` flags `react-router` / `react-router-dom@6.30.6` (upgrade to `7.18.8` is a breaking major change — see [docs/SECURITY.md](docs/SECURITY.md)).
-- **License:** `[LICENSE PLACEHOLDER — Select an appropriate license (e.g., MIT / Apache-2.0 / Proprietary) before public release.]`
+- **License:** No license has been selected yet. All rights are reserved by the project owners until a formal license is added.

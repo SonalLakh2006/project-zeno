@@ -4,7 +4,7 @@
 
 ### Backend
 ```powershell
-cd C:\Users\Ganesh\.gemini\antigravity\scratch\zeno\backend
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -14,7 +14,7 @@ uvicorn app.main:app --reload --port 8000
 
 ### Frontend
 ```powershell
-cd C:\Users\Ganesh\.gemini\antigravity\scratch\zeno\frontend
+cd frontend
 npm install
 npm run dev
 ```
