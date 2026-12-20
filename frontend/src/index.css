@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --zeno-bg-rgb: 246 247 250;
+  --zeno-surface-rgb: 255 255 255;
+  --zeno-elevated-rgb: 241 244 249;
+  --zeno-border-rgb: 227 232 240;
+  --zeno-ink-rgb: 15 23 42;
+  --zeno-muted-rgb: 91 102 122;
+  --zeno-accent-rgb: 44 78 207;
+  --zeno-accent-soft: #eef2ff;
+  --zeno-teal-rgb: 15 118 110;
+  --zeno-amber-rgb: 180 83 9;
+  --zeno-rose-rgb: 190 18 60;
+}
+
+.dark {
+  --zeno-bg-rgb: 11 15 23;
+  --zeno-surface-rgb: 18 24 38;
+  --zeno-elevated-rgb: 26 34 52;
+  --zeno-border-rgb: 36 48 71;
+  --zeno-ink-rgb: 237 241 247;
+  --zeno-muted-rgb: 147 161 184;
+  --zeno-accent-rgb: 107 138 253;
+  --zeno-accent-soft: rgba(107, 138, 253, 0.14);
+  --zeno-teal-rgb: 45 212 191;
+  --zeno-amber-rgb: 251 191 36;
+  --zeno-rose-rgb: 251 113 133;
+}
+
+@layer components {
+  .zeno-card {
+    @apply rounded-2xl border border-zeno-border bg-zeno-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)];
+  }
+  .zeno-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-zeno-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50;
+  }
+  .zeno-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-zeno-border bg-zeno-surface px-4 py-2.5 text-sm font-medium text-zeno-ink transition hover:bg-zeno-elevated disabled:opacity-50;
+  }
+  .zeno-input {
+    @apply w-full rounded-xl border border-zeno-border bg-zeno-surface px-3.5 py-2.5 text-sm text-zeno-ink placeholder:text-zeno-muted focus:border-zeno-accent focus:outline-none focus:ring-2 focus:ring-indigo-500/20;
+  }
+  .zeno-label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zeno-muted;
+  }
+}
