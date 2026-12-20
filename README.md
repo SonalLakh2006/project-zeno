@@ -128,7 +128,7 @@ See [docs/TESTING.md](docs/TESTING.md) for exact verified results and tests not 
 
 ## 10. Contributors, Known Limitations & License
 
-- **Founders & Core Contributors:** Omkar & Sonal *(add additional contributor names/links here as the team grows).*
+- **Founders & Core Contributors:** Omkar Girmal Hattali & Sonal Santosh Lakhotiya.*
 - **External infra unverified locally:** Live Docker Compose (`redis:7-alpine`, `pgvector/pgvector:pg16`), real SMTP delivery, and HTTPS/TLS termination require a staging/production host.
 - **Browser proctoring disclaimer:** Fullscreen/tab-switch telemetry cannot prevent external devices or OS-level tools.
 - **Frontend dependency advisory:** `npm audit --omit=dev` flags `react-router` / `react-router-dom@6.30.6` (upgrade to `7.18.8` is a breaking major change — see [docs/SECURITY.md](docs/SECURITY.md)).
